@@ -78,6 +78,7 @@ for STRING in \
     "enable_uart=1" \
     "gpio=11,24,25=op,pu,dh" \
     "gpio=37=op,pd,dl" \
+    "dtoverlay=disable-bt" \
     "dtoverlay=" \
     ; do \
     sed -i "$line_number r /dev/stdin" $CONFIG_FILE <<< "$STRING"
