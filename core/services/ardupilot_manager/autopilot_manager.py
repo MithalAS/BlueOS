@@ -442,7 +442,7 @@ class AutoPilotManager(metaclass=Singleton):
         try:
             return TLogMode(self.configuration["tlog_mode"])
         except (KeyError, ValueError):
-            return TLogMode.disabled
+            return TLogMode.always
 
     def set_start_on_boot(self, enabled: bool) -> None:
         # self.configuration is only created in setup(), fall back to building

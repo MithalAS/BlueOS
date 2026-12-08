@@ -29,7 +29,7 @@ class AbstractRouter(metaclass=abc.ABCMeta):
         # to avoid any problem in __del__
         self._binary = shutil.which(self.binary_name())
         self._logdir = pathlib.Path(tempfile.gettempdir())
-        self._tlog_mode = TLogMode.disabled
+        self._tlog_mode = TLogMode.always
         self._version = self._get_version()
 
     @staticmethod

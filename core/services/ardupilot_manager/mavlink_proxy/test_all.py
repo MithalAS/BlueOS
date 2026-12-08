@@ -188,6 +188,9 @@ def test_mavlink_server_tlog_endpoint(tmp_path: pathlib.Path, monkeypatch: pytes
     master_endpoint = Endpoint(
         name="Master", owner="pytest", connection_type=EndpointType.UDPServer, place="0.0.0.0", argument=14550
     )
+    assert f" tlogwriter://{tmp_path}?when=always " in router.assemble_command(master_endpoint)
+
+    router.set_tlog_mode(TLogMode.disabled)
     assert "tlogwriter://" not in router.assemble_command(master_endpoint)
 
     router.set_tlog_mode(TLogMode.while_armed)
@@ -204,10 +207,10 @@ def test_mavlink_router_tlog_mode(tmp_path: pathlib.Path, monkeypatch: pytest.Mo
     master_endpoint = Endpoint(
         name="Master", owner="pytest", connection_type=EndpointType.UDPServer, place="0.0.0.0", argument=14550
     )
-    assert router.assemble_command(master_endpoint).endswith(f" -l {tmp_path}")
-
-    router.set_tlog_mode(TLogMode.always)
     assert router.assemble_command(master_endpoint).endswith(f" -l {tmp_path} --telemetry-log")
+
+    router.set_tlog_mode(TLogMode.disabled)
+    assert router.assemble_command(master_endpoint).endswith(f" -l {tmp_path}")
 
     router.set_tlog_mode(TLogMode.while_armed)
     command = router.assemble_command(master_endpoint)
