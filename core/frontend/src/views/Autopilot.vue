@@ -259,7 +259,9 @@ export default Vue.extend({
       if (!boardname) {
         return false
       }
-      return ['Navigator', 'Navigator64', 'NaviCube', 'NaviCube64', 'SITL'].includes(boardname)
+      return [
+        'Navigator', 'Navigator64', 'NaviCube', 'NaviCube64', 'VaroPod-v1', 'VaroPod-v164', 'SITL',
+      ].includes(boardname)
     },
     is_sitl(): boolean {
       return autopilot.current_board?.name === 'SITL'

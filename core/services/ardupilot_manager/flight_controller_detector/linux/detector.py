@@ -9,6 +9,7 @@ from flight_controller_detector.linux.navigator import (
     NaviCubePi4,
     NavigatorPi4,
     NavigatorPi5,
+    VaroPod,
 )
 
 
@@ -22,7 +23,15 @@ class LinuxFlightControllerDetector:
         if cls.previously_detected and not ignore_cache:
             return cls.previously_detected
 
+        varo_pod = VaroPod()
+        if varo_pod.detect():
+            logger.info("Detected Linux board: VaroPod")
+            cls.previously_detected = varo_pod
+            return varo_pod
+
         for candidate in LinuxFlightController.get_all_boards():
+            if candidate is VaroPod:
+                continue
             logger.info(f"Detecting Linux board: {candidate.__name__}")
             if candidate().detect():
                 logger.info(f"Detected Linux board: {candidate.__name__}")
