@@ -24,7 +24,7 @@ exec(  # pylint: disable=exec-used
     compile(MODULE_PATH.read_text(encoding="utf-8"), str(MODULE_PATH), "exec"), blueos_startup_update.__dict__
 )
 
-from commonwealth.utils.general import CpuType
+from commonwealth.utils.general import CpuType, HostOs
 
 
 class Distribution(NamedTuple):
@@ -830,3 +830,50 @@ def test_startup_patcher_resolves_both_boot_files_through_the_stub_guard() -> No
                 f"main() resolved {name} to {resolved!r} on a host whose boot partition is not mounted, so the "
                 "board section goes into a file the firmware never reads and the Navigator never appears"
             )
+
+
+@pytest.mark.parametrize("detected,baudrate", [(True, 100000), (False, 400000)])
+def test_main_uses_one_detection_for_both_boot_patches(tmp_path: Path, detected: bool, baudrate: int) -> None:
+    files = stock_files(BULLSEYE)
+    marker = tmp_path / "boot_loop_detector"
+
+    def fake_save(file_name: str, content: str, _backup: str) -> None:
+        files[file_name] = content
+
+    disabled = [
+        "startup",
+        "usb_permissions",
+        "userdata",
+        "nginx",
+        "dns",
+        "ssh",
+        "noIPV6",
+        "metadata_override",
+        "swap",
+        "cgroups",
+        "dhcpcd_wait",
+        "i2c4",
+    ]
+    with (
+        patch.object(blueos_startup_update, "BOOT_LOOP_DETECTOR", str(marker)),
+        patch.object(blueos_startup_update, "disabled_patches", disabled),
+        patch.object(blueos_startup_update, "locate_boot_file", side_effect=lambda paths: paths[-1]),
+        patch.object(blueos_startup_update, "run_command_is_working", return_value=True),
+        patch.object(blueos_startup_update, "get_host_os", return_value=HostOs.Other),
+        patch.object(blueos_startup_update, "get_cpu_type", return_value=CpuType.PI4),
+        patch.object(blueos_startup_update, "load_file", side_effect=lambda path: files[path]),
+        patch.object(blueos_startup_update, "save_file", side_effect=fake_save),
+        patch.object(blueos_startup_update, "is_varo_pod", return_value=detected) as detect,
+        patch.object(blueos_startup_update, "run_command") as run_command,
+        patch.object(blueos_startup_update.time, "sleep"),
+        patch.object(blueos_startup_update, "i2c6_baudrate", 400000),
+        patch.dict(os.environ, {"GIT_DESCRIBE_TAGS": "1.4.0-1-gabcdef0"}),
+    ):
+        assert blueos_startup_update.main() == 0
+        detect.assert_called_once()
+        assert f"dtoverlay=i2c6,pins_22_23,baudrate={baudrate}" in files[BULLSEYE.config_file].splitlines()
+        run_command.assert_called_once_with("sudo reboot", False)
+        marker.unlink()
+        assert blueos_startup_update.main() == 0
+        assert detect.call_count == 2
+        run_command.assert_called_once_with("sudo reboot", False)

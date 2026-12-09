@@ -93,7 +93,7 @@ class _FakeSMBus:
 
 def _detect_with_eeprom(eeprom: bytes) -> tuple[bool, _FakeSMBus]:
     bus = _FakeSMBus(eeprom)
-    with (patch("flight_controller_detector.linux.navigator.SMBus", return_value=bus) as smbus,):
+    with (patch("commonwealth.utils.hat_eeprom.SMBus", return_value=bus) as smbus,):
         detected = VaroPod().detect()
     smbus.assert_called_once_with(0)
     return detected, bus
@@ -167,7 +167,7 @@ def test_invalid_32_bit_size_is_rejected_before_full_read() -> None:
 
 def test_varo_pod_falls_back_when_eeprom_cannot_be_read() -> None:
     with patch(
-        "flight_controller_detector.linux.navigator.SMBus",
+        "commonwealth.utils.hat_eeprom.SMBus",
         side_effect=OSError("I2C unavailable"),
     ):
         assert not VaroPod().detect()

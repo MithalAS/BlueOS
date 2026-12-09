@@ -15,6 +15,7 @@ import configparser
 import appdirs
 from commonwealth.utils.commands import run_command, save_file, locate_file, load_file, upload_existing_file
 from commonwealth.utils.general import HostOs, CpuType, get_cpu_type, get_host_os
+from commonwealth.utils.hat_eeprom import is_varo_pod
 from commonwealth.utils.logs import InterceptHandler, init_logger
 from loguru import logger
 
@@ -62,6 +63,7 @@ BOOT_CONFIG_CUSTOM_FOOTER = ["[all]", BOOT_CONFIG_END_OVERLAY_SCOPE, BOOT_CONFIG
 
 config_file = None
 cmdline_file = None
+i2c6_baudrate = 400000
 
 disabled_patches = [entry.strip() for entry in os.getenv("BLUEOS_DISABLE_PATCHES", "").split(",")]
 
@@ -326,7 +328,7 @@ def navigator_managed_entries(cpu_type: CpuType) -> List[Tuple[str, str]]:
             ("dtoverlay=i2c1", "^dtoverlay=i2c1.*"),
             ("dtoverlay=i2c4,pins_6_7,baudrate=1000000", "^dtoverlay=i2c4.*"),
             ("dtoverlay=xrm117x-i2c6", "^dtoverlay=xrm117x-i2c6.*"),
-            ("dtoverlay=i2c6,pins_22_23,baudrate=100000", "^dtoverlay=i2c6.*"),
+            (f"dtoverlay=i2c6,pins_22_23,baudrate={i2c6_baudrate}", "^dtoverlay=i2c6.*"),
             ("dtoverlay=spi0-led", "^dtoverlay=spi0.*"),
             ("dtoverlay=spi1-3cs", "^dtoverlay=spi1.*"),
             ("dtoverlay=dwc2,dr_mode=otg", "^[#]*dtoverlay=dwc2.*$"),
@@ -1001,6 +1003,15 @@ def main() -> int:
         logger.info(f"{name} {'(suppressed)' if name in disabled_patches else '(enabled)'}")
 
     enabled_patches = [(name, patch) for name, patch in patches_to_apply if name not in disabled_patches]
+
+    global i2c6_baudrate
+    i2c6_baudrate = (
+        100000
+        if host_cpu == CpuType.PI4
+        and any(name in ("navigator", "dwc2") for name, _ in enabled_patches)
+        and is_varo_pod()
+        else 400000
+    )
 
     patches_requiring_restart = []
     for name, patch in enabled_patches:

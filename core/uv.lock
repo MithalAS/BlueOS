@@ -478,6 +478,7 @@ dependencies = [
     { name = "loguru" },
     { name = "psutil" },
     { name = "pykson" },
+    { name = "smbus2" },
     { name = "starlette" },
 ]
 
@@ -488,6 +489,7 @@ requires-dist = [
     { name = "loguru", specifier = "==0.5.3" },
     { name = "psutil", specifier = "==5.7.2" },
     { name = "pykson", url = "https://github.com/patrickelectric/pykson/archive/refs/tags/1.0.2.tar.gz" },
+    { name = "smbus2", specifier = "==0.3.0" },
     { name = "starlette", specifier = "==0.27.0" },
 ]
 

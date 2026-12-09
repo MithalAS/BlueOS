@@ -1,6 +1,7 @@
 import subprocess
 from pathlib import Path
 from typing import Dict, List
+from unittest.mock import patch
 
 import blueos_startup_update
 import pytest
@@ -13,6 +14,7 @@ from test_blueos_startup_update import (
     REPOSITORY_PATH,
     Distribution,
     apply_boot_config_patches,
+    blueos_startup_update as startup_under_test,
     install_script_configuration,
     install_script_section,
     section_configuration,
@@ -348,11 +350,29 @@ def test_pi4_always_loads_xrm_before_i2c6_and_converges(distribution: Distributi
     lines = files[distribution.config_file].splitlines()
     assert lines.count(xrm) == 1
     section_lines = section_configuration(files[distribution.config_file], "pi4")
-    assert section_lines.index(xrm) < section_lines.index("dtoverlay=i2c6,pins_22_23,baudrate=100000")
+    assert section_lines.index(xrm) < section_lines.index("dtoverlay=i2c6,pins_22_23,baudrate=400000")
     assert any(applied.values())
     patched = dict(files)
     assert not any(apply_boot_config_patches(CpuType.PI4, distribution, files).values())
     assert files == patched
+
+
+@pytest.mark.parametrize("distribution", DISTRIBUTIONS)
+@pytest.mark.parametrize("baudrate,previous", [(100000, 400000), (400000, 100000)])
+def test_pi4_baudrate_migration_converges(distribution: Distribution, baudrate: int, previous: int) -> None:
+    files = stock_files(distribution)
+    files[distribution.config_file] += f"\n[pi4]\ndtoverlay=i2c6,pins_22_23,baudrate={previous}\n"
+    expected = f"dtoverlay=i2c6,pins_22_23,baudrate={baudrate}"
+
+    with patch.object(startup_under_test, "i2c6_baudrate", baudrate):
+        applied = apply_boot_config_patches(CpuType.PI4, distribution, files)
+        lines = section_configuration(files[distribution.config_file], "pi4")
+        assert lines.count(expected) == 1
+        assert lines.index("dtoverlay=xrm117x-i2c6") < lines.index(expected)
+        assert any(applied.values())
+        patched = dict(files)
+        assert not any(apply_boot_config_patches(CpuType.PI4, distribution, files).values())
+        assert files == patched
 
 
 @pytest.mark.parametrize("distribution, cpu_type", NAVIGATOR_BOARDS)
@@ -406,7 +426,7 @@ def test_pi4_board_installer_moves_xrm_before_i2c6(distribution: Distribution, t
     xrm = "dtoverlay=xrm117x-i2c6"
     assert config.splitlines().count(xrm) == 1
     lines = section_configuration(config, "pi4")
-    assert lines.index(xrm) < lines.index("dtoverlay=i2c6,pins_22_23,baudrate=100000")
+    assert lines.index(xrm) < lines.index("dtoverlay=i2c6,pins_22_23,baudrate=400000")
 
 
 @pytest.mark.parametrize("distribution", DISTRIBUTIONS)
@@ -449,7 +469,7 @@ sudo() {{
         config = boot_path.read_text(encoding="utf-8")
         lines = section_configuration(config, "pi4")
         assert lines.count(xrm) == 1
-        assert lines.index(xrm) < lines.index("dtoverlay=i2c6,pins_22_23,baudrate=100000")
+        assert lines.index(xrm) < lines.index("dtoverlay=i2c6,pins_22_23,baudrate=400000")
         assert config.splitlines()[-3:] == blueos_startup_update.BOOT_CONFIG_CUSTOM_FOOTER
         assert config.splitlines().count(blueos_startup_update.BOOT_CONFIG_CUSTOM_INCLUDE) == 1
         assert custom_file.read_text(encoding="utf-8") == custom_content
