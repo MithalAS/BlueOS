@@ -29,7 +29,7 @@ BOARD_DEVICES = [
 )
 def test_detection_device_combinations(
     board_type: Type[LinuxFlightController],
-    cpu_type: Optional[CpuType],
+    cpu_type: CpuType,
     required: List[Tuple[int, int]],
     magnetometers: List[Tuple[int, int]],
     present_mask: int,
@@ -38,10 +38,7 @@ def test_detection_device_combinations(
     with patch("flight_controller_detector.linux.navigator.platform.machine", return_value="armv7l"):
         board = board_type()
     with ExitStack() as stack:
-        if cpu_type is None:
-            stack.enter_context(patch.object(board_type, "is_pi5", return_value=False))
-        else:
-            stack.enter_context(patch("flight_controller_detector.linux.navigator.get_cpu_type", return_value=cpu_type))
+        stack.enter_context(patch("flight_controller_detector.linux.navigator.get_cpu_type", return_value=cpu_type))
         check = stack.enter_context(
             patch.object(board_type, "check_for_i2c_device", side_effect=lambda bus, address: (bus, address) in present)
         )
