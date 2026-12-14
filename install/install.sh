@@ -348,7 +348,7 @@ rm -f /etc/systemd/system/dhcpcd.service.d/wait.conf
 
 echo "Architecture: $ARCHITECTURE"
 
-# Default to the v7l+ build (32-bit Raspberry Pi). For aarch64 we'll override below.
+# Use the v7l+ build for 32-bit Raspberry Pi.
 KERNEL_BASE_VERSION="5.10.110-rem-a892238df-v7l+"
 KERNEL_COMPILE_BASE="rem-a892238df-1"
 OVERLAY_SPI1="spi1-3cs.dtbo"
@@ -362,19 +362,13 @@ if [ "$ARCHITECTURE" = "armv7l" ] || [ "$ARCHITECTURE" = "armv7" ] || [ "$ARCHIT
     CONFIG_TXT_PATH="/boot/config.txt"
     OVERLAY_PATH="/boot/overlays"
 elif [ "$ARCHITECTURE" = "aarch64" ]; then
-    echo "Installing aarch64 kernel" >> "$STATUS_FILE" # linux-image-5.10.110-rem-a892238df-v8+_5.10.110-rem-a892238df-1_arm64.deb
-    KERNEL_ARCH_SUFFIX="arm64"
-    CONFIG_TXT_PATH="/boot/firmware/config.txt"
-    OVERLAY_PATH="/boot/firmware/overlays"
-    # Use the v8+ base name for 64-bit kernel packages
-    KERNEL_BASE_VERSION="5.10.110-rem-a892238df-v8+"
+    echo "Keeping the existing aarch64 kernel." >> "$STATUS_FILE"
+    SKIP_KERNEL_INSTALL=1
 else
     echo "Unsupported architecture: $ARCHITECTURE for kernel installation, SKIPPING!" >> "$STATUS_FILE"
     SKIP_KERNEL_INSTALL=1
 fi
 
-# Now that `KERNEL_BASE_VERSION` may have been adjusted for the architecture,
-# compute variables that depend on it.
 KERNEL_VERSION="${KERNEL_BASE_VERSION}_5.10.110"
 KERNEL_IMAGE_NAME="vmlinuz-${KERNEL_BASE_VERSION}"
 KERNEL_OVERLAY_SRC_DIR="/usr/lib/linux-image-${KERNEL_BASE_VERSION}/overlays"
@@ -417,11 +411,6 @@ if [ -z "$SKIP_KERNEL_INSTALL" ]; then
     sudo cp "${KERNEL_OVERLAY_SRC_DIR}/${OVERLAY_SPI1}" "$OVERLAY_PATH/${OVERLAY_SPI1}"
     sudo cp "${KERNEL_OVERLAY_SRC_DIR}/${OVERLAY_XRM}" "$OVERLAY_PATH/${OVERLAY_XRM}"
 
-    if [ "$ARCHITECTURE" = "aarch64" ]; then
-        echo "Copying 64bit kernel to firmware" >> "$STATUS_FILE"
-        sudo cp "/boot/${KERNEL_IMAGE_NAME}" "/boot/firmware/${KERNEL_IMAGE_NAME}"
-    fi
-
     echo "Updating kernel entry in $CONFIG_TXT_PATH" >> "$STATUS_FILE"
     KERNEL_LINE="kernel=${KERNEL_IMAGE_NAME}"
 
@@ -430,13 +419,6 @@ if [ -z "$SKIP_KERNEL_INSTALL" ]; then
         sudo sed -i "s/^kernel=.*/$KERNEL_LINE/" "$CONFIG_TXT_PATH"
     else
         echo "$KERNEL_LINE" | sudo tee -a "$CONFIG_TXT_PATH" >> /dev/null
-    fi
-
-    echo "Add additional config entries (arm_64bit)"
-    # The grep -qxF ... || echo ... | sudo tee -a ... ensures the line is present only once in the config file.
-    if [ "$ARCHITECTURE" = "aarch64" ]; then
-        LINE="arm_64bit=1"
-        grep -qxF "$LINE" "$CONFIG_TXT_PATH" || echo "$LINE" | sudo tee -a "$CONFIG_TXT_PATH"
     fi
 fi
 
