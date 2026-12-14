@@ -15,6 +15,12 @@ RUN sed -i "\%^exit 0%irfkill unblock all" /etc/rc.local
 RUN bash -c 'shopt -s nullglob; for f in /var/lib/systemd/rfkill/*:wlan; do echo 0 > "$f"; done'
 
 RUN bash -c '
+  if [ "$(dpkg --print-architecture)" = "arm64" ]; then
+    printf "nameserver 1.1.1.1\n" > /etc/resolv.pre-tailscale-backup.conf
+  fi
+'
+
+RUN bash -c '
   mkdir -p /root/.config/blueos/bootstrap/
   curl -o /root/.config/blueos/bootstrap/startup.json ${REMOTE:-https://raw.githubusercontent.com/$GITHUB_REPOSITORY}/$VERSION/bootstrap/startup.json.default
   sed -i 's/factory/$VERSION/g' /root/.config/blueos/bootstrap/startup.json

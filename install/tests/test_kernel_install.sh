@@ -52,7 +52,9 @@ grep() { return 1; }
 source <(sed -n '/^echo "Architecture: /,/^# Keep user experiments/{
     /^# Keep user experiments/!p
 }' "$INSTALLER")
-printf 'configured %s %s\n' "$CONFIG_TXT_PATH" "$KERNEL_LINE" >> "$TRACE"
+if [ -z "$SKIP_KERNEL_INSTALL" ]; then
+    printf 'configured %s %s\n' "$CONFIG_TXT_PATH" "$KERNEL_LINE" >> "$TRACE"
+fi
 BASH
 }
 
@@ -114,6 +116,9 @@ done
 echo "PASS: armv7 download, package installation and overlay failures abort explicitly."
 
 run_case aarch64 "$KERNEL_REMOTE" 1.4.5 tags
-assert_trace "dpkg -i linux-image-5.10.110-rem-a892238df-v8+_5.10.110-rem-a892238df-1_arm64.deb"
-assert_trace "configured /boot/firmware/config.txt kernel=vmlinuz-5.10.110-rem-a892238df-v8+"
-echo "PASS: existing arm64 kernel selection and boot paths are unchanged."
+if [ -s "$TEST_DIR/trace" ]; then
+    echo "Unexpected kernel installation or configuration on aarch64" >&2
+    cat "$TEST_DIR/trace" >&2
+    exit 1
+fi
+echo "PASS: aarch64 leaves the existing kernel unchanged."
