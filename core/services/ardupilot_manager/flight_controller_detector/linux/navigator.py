@@ -55,10 +55,6 @@ class NaviCube(LinuxFlightController):
                     plat = Platform.Navigator64
         super().__init__(**data, name=name, platform=plat)
 
-    def is_pi5(self) -> bool:
-        with open("/proc/cpuinfo", "r", encoding="utf-8") as f:
-            return "Raspberry Pi 5" in f.read()
-
     def detect(self) -> bool:
         return False
 
@@ -165,8 +161,11 @@ class NaviCubePi4(NaviCube):
 
     def get_serials(self) -> List[Serial]:
         release = "Bullseye"
-        os_release = load_file("/etc/os-release")
-        if "bookworm" in os_release:
+        try:
+            os_release = load_file("/etc/os-release")
+        except HostFileError:
+            os_release = ""
+        if "bookworm" in os_release.lower():
             release = "Bookworm"
 
         match release:
@@ -187,10 +186,42 @@ class NaviCubePi4(NaviCube):
         raise RuntimeError("Unknown release, unable to map ports")
 
     def detect(self) -> bool:
-        if self.is_pi5():
+        if get_cpu_type() != CpuType.PI4:
             return False
         required_ok = all(self.check_for_i2c_device(bus, address) for address, bus in self.required_devices.values())
         magnetometer_ok = any(
             self.check_for_i2c_device(bus, address) for address, bus in self.magnetometer_devices.values()
         )
+        return required_ok and magnetometer_ok
+
+
+class NaviCubePi5(NaviCube):
+    required_devices = {
+        "ADS1115": (0x48, 1),
+        "EEPROM": (0x58, 0),
+    }
+
+    magnetometer_devices = {
+        "LIS3MDL": (0x1C, 1),
+        "BMM350": (0x14, 1),
+    }
+
+    def get_serials(self) -> List[Serial]:
+        return [
+            Serial(port="C", endpoint="/dev/ttyAMA0"),
+            Serial(port="B", endpoint="/dev/ttyAMA2"),
+            Serial(port="E", endpoint="/dev/ttyAMA3"),
+            Serial(port="F", endpoint="/dev/ttyAMA4"),
+        ]
+
+    def detect(self) -> bool:
+        if get_cpu_type() != CpuType.PI5:
+            return False
+
+        required_ok = all(self.check_for_i2c_device(bus, address) for address, bus in self.required_devices.values())
+
+        magnetometer_ok = any(
+            self.check_for_i2c_device(bus, address) for address, bus in self.magnetometer_devices.values()
+        )
+
         return required_ok and magnetometer_ok
