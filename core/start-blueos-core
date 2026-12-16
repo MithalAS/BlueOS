@@ -83,7 +83,12 @@ fi
 # host's one, we make sure the container's DNS configuration follows the host's changes, thus,
 # ensuring the container is able to resolve DNSs correctly.
 HOST_RESOLV_CONF=/etc/resolv.conf.host
-if [ -f "$HOST_RESOLV_CONF" ]; then
+if [ -f /host/etc/blueos/cable-guy-openresolv ] && [ -f /host/etc/resolv.conf ] && [ ! -L /host/etc/resolv.conf ]; then
+    echo "Using host's resolv.conf through the host directory"
+    umount /etc/resolv.conf
+    rm /etc/resolv.conf
+    ln -s /host/etc/resolv.conf /etc/resolv.conf
+elif [ -f "$HOST_RESOLV_CONF" ]; then
     echo "Using host's resolv.conf instead of the one from the docker"
     umount /etc/resolv.conf
     rm /etc/resolv.conf

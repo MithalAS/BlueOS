@@ -86,6 +86,10 @@
                 "bind": "/etc/resolv.conf.host",
                 "mode": "ro"
             },
+            "/etc": {
+                "bind": "/host/etc",
+                "mode": "ro"
+            },
             "/var/run/dbus": {
                 "bind": "/var/run/dbus",
                 "mode": "rw"

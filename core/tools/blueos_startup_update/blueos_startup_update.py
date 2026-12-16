@@ -88,7 +88,10 @@ def update_startup() -> bool:
     with open(startup_path, mode="r", encoding="utf-8") as startup_file:
         config = json.load(startup_file)
         old_config = copy.deepcopy(config)
-        dict_merge(config, DELTA_JSON)
+        delta = copy.deepcopy(DELTA_JSON)
+        if get_host_os() == HostOs.Bookworm:
+            delta["core"]["binds"]["/etc"] = {"bind": "/host/etc", "mode": "ro"}
+        dict_merge(config, delta)
         if old_config == config:
             return False
 
@@ -815,6 +818,36 @@ unmanaged-devices=interface:eth0;interface:usb0
     return True
 
 
+def install_openresolv() -> bool:
+    logger.info("Ensuring host openresolv is installed...")
+    result = run_command(
+        "test ! -L /etc/resolv.conf && ! systemctl is-active --quiet systemd-resolved && "
+        "! lsattr -d /etc/resolv.conf | awk '{print $1}' | grep -q i",
+        check=False,
+    )
+    if result.returncode != 0:
+        logger.info("An existing DNS manager is configured; leaving host DNS unchanged.")
+        return False
+    result = run_command(
+        "dpkg-query -W -f='${db:Status-Status}' openresolv 2>/dev/null | grep -qx installed",
+        check=False,
+    )
+    if result.returncode != 0:
+        result = run_command(
+            "if command -v resolvconf >/dev/null 2>&1; then exit 1; fi; "
+            "sudo timeout 90 env DEBIAN_FRONTEND=noninteractive "
+            "apt-get install -y --no-install-recommends openresolv",
+            check=False,
+        )
+        if result.returncode != 0:
+            logger.error("Could not install host openresolv; existing DNS configuration was left unchanged.")
+            return False
+    result = run_command("sudo touch /etc/blueos/cable-guy-openresolv", check=False)
+    if result.returncode != 0:
+        logger.error("Could not enable host openresolv integration.")
+    return False
+
+
 def check_available_space(required_mb: int) -> bool:
     """Check if there is enough space in disk for the required megabytes"""
     try:
@@ -996,7 +1029,13 @@ def main() -> int:
             ]
         )
     if host_os == HostOs.Bookworm:
-        patches_to_apply.extend([("wpa", fix_wpa_service), ("networkmanager", configure_network_manager)])
+        patches_to_apply.extend(
+            [
+                ("wpa", fix_wpa_service),
+                ("networkmanager", configure_network_manager),
+                ("openresolv", install_openresolv),
+            ]
+        )
 
     logger.info("The following patches will be applied if needed:")
     for name, patch in patches_to_apply:
