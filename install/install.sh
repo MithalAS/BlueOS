@@ -255,8 +255,9 @@ else
 fi
 
 echo "Downloading bootstrap"
-BLUEOS_BOOTSTRAP="$DOCKER_USER/blueos-bootstrap:$VERSION" # Use current version
-BLUEOS_CORE="$DOCKER_USER/blueos-core:$VERSION" # We don't have a stable tag yet
+BLUEOS_IMAGE_TAG="${VERSION##*/}"
+BLUEOS_BOOTSTRAP="$DOCKER_USER/blueos-bootstrap:$BLUEOS_IMAGE_TAG" # Use current version
+BLUEOS_CORE="$DOCKER_USER/blueos-core:$BLUEOS_IMAGE_TAG" # We don't have a stable tag yet
 BLUEOS_FACTORY="$DOCKER_USER/blueos-core:factory" # used for "factory reset"
 
 if [ -n "$LOCAL_IMAGES_DIR" ]
