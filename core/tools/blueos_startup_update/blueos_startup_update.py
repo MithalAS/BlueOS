@@ -349,6 +349,7 @@ def navigator_managed_entries(cpu_type: CpuType) -> List[Tuple[str, str]]:
             ("dtoverlay=uart3-pi5", "^dtoverlay=uart3.*"),
             ("dtoverlay=uart4-pi5", "^dtoverlay=uart4.*"),
             ("dtoverlay=uart2-pi5", "^dtoverlay=uart2.*"),
+            ("dtoverlay=i2c0-pi5,pins_0_1,baudrate=100000", "^dtoverlay=i2c0-pi5.*"),
             ("dtoverlay=i2c1", "^dtoverlay=i2c1.*"),
             # the pattern also matches the malformed line that older images wrote, so it is removed
             ("dtoverlay=i2c3-pi5,baudrate=400000", "^dtoverlay=i2c3-pi5.*"),
