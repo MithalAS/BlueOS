@@ -1,9 +1,13 @@
 import os
 import re
 import socket
+import subprocess
+import sys
 from typing import Any, List
 
+import psutil
 import sdbus
+from commonwealth.utils.general import HostOs, get_host_os
 from loguru import logger
 from pyroute2 import IPRoute
 from pyroute2.netlink.rtnl.ifaddrmsg import ifaddrmsg
@@ -32,6 +36,12 @@ class AbstractNetworkHandler:
         raise NotImplementedError("NetworkManager does not support setting interface priority")
 
     def enable_dhcp_client(self, interface_name: str) -> None:
+        pass
+
+    def stop_dhcp_client(self, interface_name: str) -> bool:  # pylint: disable=unused-argument
+        return False
+
+    def ensure_dhcp_client(self, interface_name: str) -> None:
         pass
 
     def add_static_ip(self, interface_name: str, ip: str) -> None:
@@ -178,6 +188,87 @@ class BookwormHandler(AbstractNetworkHandler):
     Instead it uses the Bookworm-specific NetworkManagerSettings API to remove the connections.
     It then relies on IPRoute, dhclient, and dnsmasq to manage the interfaces.
     """
+
+    def __init__(self) -> None:
+        super().__init__()
+        self._started_clients: dict[str, subprocess.Popen[Any]] = {}
+
+    @staticmethod
+    def _dhcp_clients(interface_name: str) -> List[psutil.Process]:
+        pidfile = f"/run/blueos-dhclient-{interface_name}.pid"
+        clients = []
+        for process in psutil.process_iter(["cmdline"]):
+            try:
+                command = process.info["cmdline"] or []
+                if command and os.path.basename(command[0]) == "dhclient" and pidfile in command:
+                    clients.append(process)
+            except (psutil.NoSuchProcess, psutil.AccessDenied):
+                continue
+        return clients
+
+    def trigger_dynamic_ip_acquisition(self, interface_name: str) -> str | None:
+        if get_host_os() != HostOs.Bookworm:
+            return super().trigger_dynamic_ip_acquisition(interface_name)
+        if not re.fullmatch(r"[a-zA-Z0-9_.-]+", interface_name):
+            raise ValueError(f"Invalid interface name: {interface_name!r}")
+        started = self._started_clients.get(interface_name)
+        if (started is not None and started.poll() is None) or self._dhcp_clients(interface_name):
+            return None
+
+        # The client must outlive this call so it can renew its lease.
+        self._started_clients[interface_name] = subprocess.Popen(  # pylint: disable=consider-using-with
+            [
+                "dhclient",
+                "-d",
+                "-v",
+                "-pf",
+                f"/run/blueos-dhclient-{interface_name}.pid",
+                "-lf",
+                f"/var/lib/dhcp/blueos-{interface_name}.leases",
+                "-sf",
+                "/home/pi/services/cable_guy/dhclient-script.sh",
+                interface_name,
+            ],
+            start_new_session=True,
+        )
+        return None
+
+    def ensure_dhcp_client(self, interface_name: str) -> None:
+        if get_host_os() == HostOs.Bookworm:
+            self.trigger_dynamic_ip_acquisition(interface_name)
+
+    def stop_dhcp_client(self, interface_name: str) -> bool:
+        if get_host_os() != HostOs.Bookworm:
+            return False
+        if self._dhcp_clients(interface_name):
+            subprocess.run(
+                [
+                    "dhclient",
+                    "-x",
+                    "-pf",
+                    f"/run/blueos-dhclient-{interface_name}.pid",
+                    "-lf",
+                    f"/var/lib/dhcp/blueos-{interface_name}.leases",
+                    "-sf",
+                    "/home/pi/services/cable_guy/dhclient-script.sh",
+                    interface_name,
+                ],
+                check=False,
+                timeout=25,
+            )
+        else:
+            started = self._started_clients.get(interface_name)
+            if started is not None and started.poll() is None:
+                started.terminate()
+                started.wait(timeout=5)
+            subprocess.run(
+                ["timeout", "20", sys.executable, "/home/pi/services/cable_guy/dhcp_dns.py"],
+                env={**os.environ, "interface": interface_name, "reason": "STOP"},
+                check=False,
+                timeout=25,
+            )
+        self._started_clients.pop(interface_name, None)
+        return True
 
     async def cleanup_interface_connections(self, interface_name: str) -> None:
         network_manager_settings = NetworkManagerSettings()

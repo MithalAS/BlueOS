@@ -107,6 +107,7 @@ RUN /home/pi/tools/install-system-tools.sh
 # Copy libs and services code
 COPY libs /home/pi/libs
 COPY services /home/pi/services
+RUN chmod +x /home/pi/services/cable_guy/dhclient-script.sh
 
 # Set tmux configuration file
 COPY configuration/tmux.conf /etc/tmux.conf

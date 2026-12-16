@@ -147,6 +147,17 @@ class EthernetManager:
             if any(address.mode == AddressMode.Client for address in interface.addresses):
                 logger.info(f"Triggering dynamic IP acquisition for interface '{interface.name}'.")
                 self.trigger_dynamic_ip_acquisition(interface.name)
+            else:
+                saved_interface = self.get_saved_interface_by_name(interface.name)
+                if saved_interface and any(address.mode == AddressMode.Client for address in saved_interface.addresses):
+                    stopped = self.network_handler.stop_dhcp_client(interface.name)
+                else:
+                    stopped = False
+                if stopped and saved_interface:
+                    saved_interface.addresses = [
+                        address for address in saved_interface.addresses if address.mode != AddressMode.Client
+                    ]
+                    self._update_interface_settings(interface.name, saved_interface)
 
             # Handle routes configuration
             self._set_routes_configuration(interface)
@@ -389,6 +400,7 @@ class EthernetManager:
 
         saved_interface.addresses = [address for address in saved_interface.addresses if address.ip != ip_address]
         if not static_ip:
+            self.network_handler.stop_dhcp_client(interface_name)
             saved_interface.addresses = [
                 address for address in saved_interface.addresses if address.mode != AddressMode.Client
             ]
@@ -981,6 +993,9 @@ class EthernetManager:
         """
         while True:
             try:
+                for interface in self._settings.content:
+                    if any(address.mode == AddressMode.Client for address in interface.addresses):
+                        self.network_handler.ensure_dhcp_client(interface.name)
                 mismatches = self.config_mismatch()
                 if mismatches:
                     logger.warning("Interface config mismatch, applying saved settings.")
