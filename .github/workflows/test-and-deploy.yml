@@ -44,6 +44,7 @@ jobs:
     - name: Run tests
       run: |
         bash install/tests/test_kernel_install.sh
+        bash install/tests/test_pimod_tag.sh
         .hooks/pre-push
 
     - name: Upload coverage
